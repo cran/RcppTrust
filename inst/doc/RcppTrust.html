@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="author" content="Matthew Fidler" />
+
+
+<title>RcppTrust: A Thread-Safe C++ Trust Region Optimizer</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">RcppTrust: A Thread-Safe C++ Trust Region
+Optimizer</h1>
+<h4 class="author">Matthew Fidler</h4>
+
+
+
+<p><code>RcppTrust</code> is a C++ port of the trust-region optimizer in
+Charles J. Geyer’s CRAN package <code>trust</code>, written for use
+inside <code>nlmixr2est</code>. This vignette does not re-derive the
+algorithm – see Geyer’s original paper/vignette, or Nocedal and Wright
+(1999, Chapter 4) and Fletcher (1987, Section 5.1), for that. Instead it
+covers what a user of either package actually needs to know: what
+carries over unchanged, what’s new, and how to call the new thread-safe
+C interface from your own package.</p>
+<div id="similarities-what-carries-over-unchanged" class="section level2">
+<h2>Similarities: what carries over unchanged</h2>
+<p><code>RcppTrust::trust()</code> is a drop-in replacement for
+<code>trust::trust()</code>. It has the same arguments, the same
+defaults, the same return value, and implements the <em>exact same
+algorithm</em>: the same Newton / easy-easy / hard-easy / hard-hard case
+split for the trust-region subproblem, the same accept/reject and
+radius-adjustment rule, and the same termination criteria.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(RcppTrust)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="co"># Rosenbrock&#39;s function, exactly the example from ?trust::trust</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>objfun <span class="ot">&lt;-</span> <span class="cf">function</span>(x) {</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">expression</span>(<span class="dv">100</span> <span class="sc">*</span> (x2 <span class="sc">-</span> x1<span class="sc">^</span><span class="dv">2</span>)<span class="sc">^</span><span class="dv">2</span> <span class="sc">+</span> (<span class="dv">1</span> <span class="sc">-</span> x1)<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>  g1 <span class="ot">&lt;-</span> <span class="fu">D</span>(f, <span class="st">&quot;x1&quot;</span>); g2 <span class="ot">&lt;-</span> <span class="fu">D</span>(f, <span class="st">&quot;x2&quot;</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>  h11 <span class="ot">&lt;-</span> <span class="fu">D</span>(g1, <span class="st">&quot;x1&quot;</span>); h12 <span class="ot">&lt;-</span> <span class="fu">D</span>(g1, <span class="st">&quot;x2&quot;</span>); h22 <span class="ot">&lt;-</span> <span class="fu">D</span>(g2, <span class="st">&quot;x2&quot;</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>  x1 <span class="ot">&lt;-</span> x[<span class="dv">1</span>]; x2 <span class="ot">&lt;-</span> x[<span class="dv">2</span>]</span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>  <span class="fu">list</span>(</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>    <span class="at">value =</span> <span class="fu">eval</span>(f), <span class="at">gradient =</span> <span class="fu">c</span>(<span class="fu">eval</span>(g1), <span class="fu">eval</span>(g2)),</span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>    <span class="at">hessian =</span> <span class="fu">rbind</span>(<span class="fu">c</span>(<span class="fu">eval</span>(h11), <span class="fu">eval</span>(h12)), <span class="fu">c</span>(<span class="fu">eval</span>(h12), <span class="fu">eval</span>(h22)))</span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a>  )</span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a>}</span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a>out <span class="ot">&lt;-</span> <span class="fu">trust</span>(objfun, <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="dv">1</span>, <span class="dv">5</span>)</span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a>out[<span class="fu">c</span>(<span class="st">&quot;value&quot;</span>, <span class="st">&quot;argument&quot;</span>, <span class="st">&quot;converged&quot;</span>, <span class="st">&quot;iterations&quot;</span>)]</span>
+<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a><span class="co">#&gt; $value</span></span>
+<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a><span class="co">#&gt; [1] 5.165437e-15</span></span>
+<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a><span class="co">#&gt; $argument</span></span>
+<span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a><span class="co">#&gt; [1] 1 1</span></span>
+<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb1-23"><a href="#cb1-23" tabindex="-1"></a><span class="co">#&gt; $converged</span></span>
+<span id="cb1-24"><a href="#cb1-24" tabindex="-1"></a><span class="co">#&gt; [1] TRUE</span></span>
+<span id="cb1-25"><a href="#cb1-25" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb1-26"><a href="#cb1-26" tabindex="-1"></a><span class="co">#&gt; $iterations</span></span>
+<span id="cb1-27"><a href="#cb1-27" tabindex="-1"></a><span class="co">#&gt; [1] 21</span></span></code></pre></div>
+<p>Everything you already know about <code>trust::trust()</code> – the
+<code>objfun</code> contract (return a list with <code>value</code>,
+<code>gradient</code>, <code>hessian</code>, or
+<code>list(value = Inf)</code>/<code>list(value = -Inf)</code> to signal
+an infeasible point), the
+<code>rinit</code>/<code>rmax</code>/<code>parscale</code>/<code>iterlim</code>/<code>fterm</code>/<code>mterm</code>/
+<code>minimize</code>/<code>blather</code> arguments, the shape of the
+returned list, <code>blather = TRUE</code>’s extra
+<code>argpath</code>/<code>steptype</code>/<code>rho</code>/… components
+– applies unchanged. All 10 of upstream’s own <code>tests/*.R</code>
+scripts are ported into this package’s test suite and pass against the
+C++ core.</p>
+</div>
+<div id="differences" class="section level2">
+<h2>Differences</h2>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th><code>trust</code></th>
+<th><code>RcppTrust</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Implementation</td>
+<td>pure R</td>
+<td>C++ (RcppArmadillo for the linear algebra)</td>
+</tr>
+<tr class="even">
+<td>Root-finder for the trust-region subproblem</td>
+<td><code>stats::uniroot()</code></td>
+<td><code>boost::math::tools::toms748_solve()</code></td>
+</tr>
+<tr class="odd">
+<td>Callable from R</td>
+<td>yes</td>
+<td>yes, identically (<code>trust()</code>)</td>
+</tr>
+<tr class="even">
+<td>Callable from thread-safe C/C++</td>
+<td>no</td>
+<td>yes (<code>trust_solve_c()</code>, see below)</td>
+</tr>
+<tr class="odd">
+<td>Usable from another package without linking against its shared
+library</td>
+<td>no C API at all</td>
+<td>yes, via a header-only function-pointer table</td>
+</tr>
+<tr class="even">
+<td>Authors</td>
+<td>Charles J. Geyer</td>
+<td>Charles J. Geyer (algorithm), Matthew Fidler (C++ port)</td>
+</tr>
+</tbody>
+</table>
+<p>A few of these are worth expanding on:</p>
+<ul>
+<li><p><strong>Numeric agreement, not bit-identical output.</strong>
+Swapping <code>uniroot()</code> for <code>toms748_solve()</code> (both
+are derivative-free, bracketing root-finders, just different
+implementations) means results agree with upstream to root-finder
+tolerance (<code>.Machine$double.eps^0.25</code>, upstream’s own
+default) rather than to the last bit – typically 1e-4 to 1e-8 in the
+returned <code>argument</code>, accumulating slightly over iterations.
+Convergence, iteration count, and the sequence of <code>steptype</code>s
+match exactly.</p></li>
+<li><p><strong>The hard-hard case can mirror-flip a sign.</strong> When
+the trust-region subproblem hits an exact eigenvalue tie (the
+“hard-hard” case), the solution involves an eigenvector that’s only
+defined up to sign. RcppTrust uses RcppArmadillo/LAPACK’s
+<code>eig_sym()</code> rather than R’s <code>eigen()</code>, which can
+pick the opposite sign than upstream did. This produces a mirror-image
+(equally valid) solution with the <em>same</em> objective value,
+convergence, and iteration count – just a flipped sign on the affected
+component. This is a property of eigendecomposition at exact ties, not a
+bug in the port.</p></li>
+<li><p><strong>Thread safety is new.</strong>
+<code>trust::trust()</code> calls back into R on every iteration and so
+can only ever run on R’s main thread. Nothing about
+<code>RcppTrust::trust()</code> changes that – it <em>also</em> calls
+back into R for the objective function, and is not more thread-safe than
+upstream. What’s new is a second, separate entry point,
+<code>trust_solve_c()</code>, that never touches R at all and is safe to
+call from parallel C++ code (verified with an OpenMP stress test in this
+package’s own test suite).</p></li>
+<li><p><strong>Iteration counts can diverge, occasionally by a lot, on
+ill-conditioned problems.</strong> Both implementations always converge
+to the same solution, but the <em>path</em> they take to get there isn’t
+guaranteed to match: a case split (typically easy-easy vs. hard-easy)
+can tip the other way from a tiny eigendecomposition difference between
+R’s <code>eigen()</code> and LAPACK’s <code>eig_sym()</code>, changing
+which steps get accepted and how the trust region radius evolves for the
+rest of the run. The <a href="#speed">Speed</a> section below has a
+concrete example converging to the same point in 16 iterations
+(RcppTrust) vs. 28 (upstream).</p></li>
+</ul>
+</div>
+<div id="speed" class="section level2">
+<h2>Speed</h2>
+<p>Both implementations solve the same trust-region subproblem, so this
+is really comparing three things at once: R vs. C++ overhead per
+iteration, <code>stats::uniroot()</code>
+vs. <code>boost::math::tools::toms748_solve()</code>, and (per the note
+above) however many iterations each happens to take to converge on a
+given problem. <code>RcppTrust::trust()</code> still calls back into R
+for the objective function on every iteration – exactly like upstream –
+so none of this is about avoiding R call overhead; it’s the trust-region
+bookkeeping itself (the eigendecomposition and root-find) that’s faster
+in C++, and that saving grows with the number of parameters.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">library</span>(microbenchmark)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co"># same Rosenbrock objfun as above: 2 parameters, ~20 iterations</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>mb_small <span class="ot">&lt;-</span> <span class="fu">microbenchmark</span>(</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>  <span class="at">trust =</span> trust<span class="sc">::</span><span class="fu">trust</span>(objfun, <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="dv">1</span>, <span class="dv">5</span>),</span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>  <span class="at">RcppTrust =</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(objfun, <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="dv">1</span>, <span class="dv">5</span>),</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">50</span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>)</span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="fu">print</span>(mb_small)</span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; Unit: microseconds</span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt;       expr      min       lq      mean   median       uq      max neval cld</span></span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt;      trust 1131.952 1163.758 1371.1476 1218.235 1378.627 3109.315    50  a </span></span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="co">#&gt;  RcppTrust  472.320  510.526  591.6843  534.388  568.651 2497.764    50   b</span></span></code></pre></div>
+<p>A larger problem – the restricted-domain log-barrier objective from
+<code>?trust::trust</code>’s second example, at <code>d = 30</code>
+parameters instead of 5 – makes the per-iteration bookkeeping cost
+(rather than the objective function itself) a bigger share of the total,
+and is the case behind the 28-vs-16-iteration example mentioned
+above:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>d <span class="ot">&lt;-</span> <span class="dv">30</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>mu <span class="ot">&lt;-</span> <span class="fu">seq_len</span>(d)</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>barrier_objfun <span class="ot">&lt;-</span> <span class="cf">function</span>(x) {</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  normxsq <span class="ot">&lt;-</span> <span class="fu">sum</span>(x<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>  omnormxsq <span class="ot">&lt;-</span> <span class="dv">1</span> <span class="sc">-</span> normxsq</span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>  <span class="cf">if</span> (normxsq <span class="sc">&gt;=</span> <span class="dv">1</span>) <span class="fu">return</span>(<span class="fu">list</span>(<span class="at">value =</span> <span class="cn">Inf</span>))</span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>  f <span class="ot">&lt;-</span> <span class="fu">sum</span>(x <span class="sc">*</span> mu) <span class="sc">-</span> <span class="fu">log</span>(omnormxsq)</span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>  g <span class="ot">&lt;-</span> mu <span class="sc">+</span> <span class="dv">2</span> <span class="sc">*</span> x <span class="sc">/</span> omnormxsq</span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>  B <span class="ot">&lt;-</span> <span class="dv">4</span> <span class="sc">*</span> <span class="fu">outer</span>(x, x) <span class="sc">/</span> omnormxsq<span class="sc">^</span><span class="dv">2</span> <span class="sc">+</span> <span class="dv">2</span> <span class="sc">*</span> <span class="fu">diag</span>(d) <span class="sc">/</span> omnormxsq</span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">value =</span> f, <span class="at">gradient =</span> g, <span class="at">hessian =</span> B)</span>
+<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a>}</span>
+<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a></span>
+<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a>r1 <span class="ot">&lt;-</span> trust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>)</span>
+<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a>r2 <span class="ot">&lt;-</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>)</span>
+<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co"># same solution, different number of steps to get there (see above)</span></span>
+<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="fu">c</span>(<span class="at">trust_iterations =</span> r1<span class="sc">$</span>iterations, <span class="at">RcppTrust_iterations =</span> r2<span class="sc">$</span>iterations)</span>
+<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="co">#&gt;     trust_iterations RcppTrust_iterations </span></span>
+<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co">#&gt;                   28                   16</span></span>
+<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(r1<span class="sc">$</span>argument <span class="sc">-</span> r2<span class="sc">$</span>argument))</span>
+<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a><span class="co">#&gt; [1] 3.787193e-12</span></span>
+<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a></span>
+<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a>mb_large <span class="ot">&lt;-</span> <span class="fu">microbenchmark</span>(</span>
+<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a>  <span class="at">trust =</span> trust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
+<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a>  <span class="at">RcppTrust =</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
+<span id="cb3-25"><a href="#cb3-25" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">30</span></span>
+<span id="cb3-26"><a href="#cb3-26" tabindex="-1"></a>)</span>
+<span id="cb3-27"><a href="#cb3-27" tabindex="-1"></a><span class="fu">print</span>(mb_large)</span>
+<span id="cb3-28"><a href="#cb3-28" tabindex="-1"></a><span class="co">#&gt; Unit: microseconds</span></span>
+<span id="cb3-29"><a href="#cb3-29" tabindex="-1"></a><span class="co">#&gt;       expr      min       lq      mean    median       uq      max neval cld</span></span>
+<span id="cb3-30"><a href="#cb3-30" tabindex="-1"></a><span class="co">#&gt;      trust 3172.252 3283.852 3635.6086 3375.0595 3775.287 7036.877    30  a </span></span>
+<span id="cb3-31"><a href="#cb3-31" tabindex="-1"></a><span class="co">#&gt;  RcppTrust  572.882  596.083  654.6888  648.7145  698.041  786.037    30   b</span></span></code></pre></div>
+<p>On this machine, <code>RcppTrust::trust()</code> comes out roughly 2x
+faster on the 2-parameter problem and roughly 4-5x faster on the
+30-parameter one, despite taking <em>more</em> per-iteration R/C++ round
+trips than upstream (each iteration’s objective-function call
+additionally goes through the internal <code>.trustTryEval()</code>
+wrapper described below, so that objfun errors are still caught exactly
+the way upstream’s own <code>try()</code> catches them) – the win comes
+entirely from the trust-region bookkeeping itself, and should be
+expected to grow with the number of parameters. It says nothing about
+the thread-safe C path (<code>trust_solve_c()</code>), which
+additionally removes the R round trip altogether; see below.</p>
+</div>
+<div id="when-to-use-which-interface" class="section level2">
+<h2>When to use which interface</h2>
+<ul>
+<li><strong>Writing an R script, or need a drop-in replacement for
+<code>trust::trust()</code>?</strong> Use
+<code>RcppTrust::trust()</code>. It’s a straight substitute.</li>
+<li><strong>Calling from your own C/C++ code, especially from inside a
+parallel loop (OpenMP, or similar)?</strong> Use the C interface,
+<code>trust_solve_c()</code>, described below. This is the intended use
+in <code>nlmixr2est</code>, e.g. fitting each subject’s inner problem on
+its own thread.</li>
+<li><strong>Writing a package that wants to call
+<code>trust_solve_c()</code> without taking on a hard link-time
+dependency on RcppTrust’s shared library?</strong> Use the header-only
+registration mechanism, also described below – it’s how the C interface
+is actually meant to be consumed by another package.</li>
+</ul>
+</div>
+<div id="using-the-c-interface" class="section level2">
+<h2>Using the C interface</h2>
+<p>The thread-safe entry point is declared in
+<code>inst/include/trust_types.h</code> (a plain C header with no R and
+no C++ dependency, so it’s safe to include from plain C code too):</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="kw">typedef</span> <span class="dt">int</span> <span class="op">(*</span>trust_c_objfun_t<span class="op">)(</span><span class="dt">int</span> n<span class="op">,</span> <span class="dt">const</span> <span class="dt">double</span> <span class="op">*</span>par<span class="op">,</span></span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>    <span class="dt">double</span> <span class="op">*</span>value<span class="op">,</span> <span class="dt">double</span> <span class="op">*</span>gradient<span class="op">,</span> <span class="dt">double</span> <span class="op">*</span>hessian<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>userdata<span class="op">);</span></span></code></pre></div>
+<p>Your objective function fills <code>*value</code> (and
+<code>gradient</code>/<code>hessian</code>, each length
+<code>n</code>/<code>n*n</code>, unless the point is infeasible) and
+returns:</p>
+<ul>
+<li><code>0</code> – feasible: <code>*value</code>,
+<code>gradient</code>, <code>hessian</code> are all filled and
+finite.</li>
+<li><code>1</code> – infeasible/out of the objective’s domain: only
+<code>*value</code> is set, to <code>+INFINITY</code> when minimizing or
+<code>-INFINITY</code> when maximizing
+(<code>gradient</code>/<code>hessian</code> are left untouched). This is
+the C-level equivalent of upstream’s <code>list(value = Inf)</code>
+convention.</li>
+<li>negative – a hard error (the evaluation could not be completed at
+all).</li>
+</ul>
+<p>Options are a plain struct, built from
+<code>trust_options_default()</code> (which fills in
+<code>trust()</code>’s R-level defaults) and then adjusted as
+needed:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>trust_options_t opts <span class="op">=</span> trust_options_default<span class="op">(</span><span class="co">/* rinit = */</span> <span class="fl">1.0</span><span class="op">,</span> <span class="co">/* rmax = */</span> <span class="fl">5.0</span><span class="op">);</span></span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>opts<span class="op">.</span>iterlim <span class="op">=</span> <span class="dv">200</span><span class="op">;</span>      <span class="co">// default 100</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>opts<span class="op">.</span>minimize <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>       <span class="co">// maximize instead</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>opts<span class="op">.</span>blather <span class="op">=</span> <span class="dv">1</span><span class="op">;</span>        <span class="co">// collect per-iteration arrays, like blather = TRUE</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>opts<span class="op">.</span>has_parscale <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>opts<span class="op">.</span>parscale <span class="op">=</span> my_parscale<span class="op">;</span>  <span class="co">// a `const double *` of length n you own</span></span></code></pre></div>
+<p>The result is written into a caller-supplied
+<code>trust_result_t</code>, which owns its buffers
+(<code>argument</code>, <code>gradient</code>, <code>hessian</code>, and
+– if <code>opts.blather</code> – the
+<code>argpath</code>/<code>argtry</code>/<code>steptype</code>/<code>rho</code>/…
+arrays, laid out exactly like the R-level <code>blather = TRUE</code>
+output) until you free it:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>trust_result_t res<span class="op">;</span></span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="dt">int</span> rc <span class="op">=</span> trust_solve_c<span class="op">(</span>n<span class="op">,</span> parinit<span class="op">,</span> my_objfun<span class="op">,</span> my_userdata<span class="op">,</span> <span class="op">&amp;</span>opts<span class="op">,</span> <span class="op">&amp;</span>res<span class="op">);</span></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">// rc == 0 on success; res.converged, res.iterations, res.argument, ...</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>trust_result_free<span class="op">(&amp;</span>res<span class="op">);</span></span></code></pre></div>
+<p><code>trust_solve_c()</code> and <code>trust_result_free()</code>
+take no locks and touch no shared, mutable state – every argument is
+either an input or owned exclusively by the caller’s
+<code>trust_result_t</code> – so many threads can each be running their
+own <code>trust_solve_c()</code> call at the same time, on independent
+problems, with no coordination needed. That’s the piece
+<code>trust::trust()</code> cannot offer at all.</p>
+<div id="calling-it-from-your-own-package-the-registration-pattern" class="section level3">
+<h3>Calling it from your own package: the registration pattern</h3>
+<p><code>RcppTrust</code>’s shared library is never linked against
+directly. Instead – following the same header-only, positionally-indexed
+function-pointer pattern already used across the nlmixr2 ecosystem
+(<code>rxode2</code>, <code>n1qn1</code>, <code>lbfgsb3c</code>) – a
+consumer resolves
+<code>trust_solve_c</code>/<code>trust_result_free</code> as function
+pointers once, at load time. The full wiring is three pieces, which the
+example below reproduces in a single self-contained file for
+demonstration.</p>
+<ol style="list-style-type: decimal">
+<li><p>Add <code>RcppTrust</code> to your <code>DESCRIPTION</code>’s
+<code>LinkingTo</code> (for the header) and <code>Imports</code> (for
+the R-level <code>.RcppTrustPtr()</code> getter).</p></li>
+<li><p>In one translation unit, include the registration header with a
+package-unique renaming <code>#define</code> so the generated init
+function doesn’t collide with any other consumer’s:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="at">extern</span> <span class="st">&quot;C&quot;</span> <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="pp">#define iniRcppTrustPtrs </span>_mypkg_iniRcppTrustPtrs</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;RcppTrust.h&gt;</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>iniRcppTrust</span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="op">}</span></span></code></pre></div></li>
+<li><p>In your package’s <code>.onLoad()</code>, resolve the pointers
+once:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>.onLoad <span class="ot">&lt;-</span> <span class="cf">function</span>(libname, pkgname) {</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  <span class="fu">.Call</span>(<span class="st">`</span><span class="at">_mypkg_iniRcppTrustPtrs</span><span class="st">`</span>, RcppTrust<span class="sc">:::</span><span class="fu">.RcppTrustPtr</span>(), <span class="at">PACKAGE =</span> <span class="st">&quot;mypkg&quot;</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>}</span></code></pre></div>
+<p>After that, <code>trust_solve_c_ptr</code> and
+<code>trust_result_free_ptr</code> are live function pointers with the
+same signatures as
+<code>trust_solve_c()</code>/<code>trust_result_free()</code>, usable
+anywhere in your package’s C++ – including inside an OpenMP loop fitting
+many subjects’ problems in parallel:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="pp">#pragma omp parallel for</span></span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> nSubjects<span class="op">;</span> i<span class="op">++)</span> <span class="op">{</span></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="dt">trust_options_t</span> opts <span class="op">=</span> trust_options_default<span class="op">(</span><span class="fl">1.0</span><span class="op">,</span> <span class="fl">5.0</span><span class="op">);</span></span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="dt">trust_result_t</span> res<span class="op">;</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  trust_solve_c_ptr<span class="op">(</span>n<span class="op">,</span> parinit<span class="op">[</span>i<span class="op">],</span> subject_objfun<span class="op">,</span> <span class="op">&amp;</span>subjectData<span class="op">[</span>i<span class="op">],</span> <span class="op">&amp;</span>opts<span class="op">,</span> <span class="op">&amp;</span>res<span class="op">);</span></span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  <span class="co">// ... use res.argument, res.value, res.converged ...</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>  trust_result_free_ptr<span class="op">(&amp;</span>res<span class="op">);</span></span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="op">}</span></span></code></pre></div></li>
+</ol>
+<p>The example below is the whole pattern collapsed into one file and
+run live, via <code>Rcpp::sourceCpp()</code>, exactly as it would work
+split across a real package’s <code>src/init.c</code>,
+<code>R/zzz.R</code>, and wherever the fit happens:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>cpp_code <span class="ot">&lt;-</span> <span class="st">&#39;</span></span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="st">// [[Rcpp::depends(RcppTrust)]]</span></span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="st">#include &lt;Rcpp.h&gt;</span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="st">extern &quot;C&quot; {</span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="st">#define iniRcppTrustPtrs _vignette_iniRcppTrustPtrs</span></span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="st">#include &lt;RcppTrust.h&gt;</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="st">iniRcppTrust</span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a></span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="st">// A thread-safe C objective function: Rosenbrock again, this time</span></span>
+<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a><span class="st">// filling value/gradient/hessian directly instead of returning a list.</span></span>
+<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a><span class="st">extern &quot;C&quot; int rosenbrock_c(int n, const double *par, double *value,</span></span>
+<span id="cb10-14"><a href="#cb10-14" tabindex="-1"></a><span class="st">                             double *gradient, double *hessian, void *ud) {</span></span>
+<span id="cb10-15"><a href="#cb10-15" tabindex="-1"></a><span class="st">  double x1 = par[0], x2 = par[1];</span></span>
+<span id="cb10-16"><a href="#cb10-16" tabindex="-1"></a><span class="st">  double t = x2 - x1 * x1;</span></span>
+<span id="cb10-17"><a href="#cb10-17" tabindex="-1"></a><span class="st">  *value = 100.0 * t * t + (1.0 - x1) * (1.0 - x1);</span></span>
+<span id="cb10-18"><a href="#cb10-18" tabindex="-1"></a><span class="st">  gradient[0] = -400.0 * x1 * t - 2.0 * (1.0 - x1);</span></span>
+<span id="cb10-19"><a href="#cb10-19" tabindex="-1"></a><span class="st">  gradient[1] = 200.0 * t;</span></span>
+<span id="cb10-20"><a href="#cb10-20" tabindex="-1"></a><span class="st">  hessian[0] = -400.0 * x2 + 1200.0 * x1 * x1 + 2.0;</span></span>
+<span id="cb10-21"><a href="#cb10-21" tabindex="-1"></a><span class="st">  hessian[1] = hessian[2] = -400.0 * x1;</span></span>
+<span id="cb10-22"><a href="#cb10-22" tabindex="-1"></a><span class="st">  hessian[3] = 200.0;</span></span>
+<span id="cb10-23"><a href="#cb10-23" tabindex="-1"></a><span class="st">  return 0;</span></span>
+<span id="cb10-24"><a href="#cb10-24" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb10-25"><a href="#cb10-25" tabindex="-1"></a></span>
+<span id="cb10-26"><a href="#cb10-26" tabindex="-1"></a><span class="st">// [[Rcpp::export]]</span></span>
+<span id="cb10-27"><a href="#cb10-27" tabindex="-1"></a><span class="st">Rcpp::List fit_rosenbrock(SEXP ptrTable, Rcpp::NumericVector parinit) {</span></span>
+<span id="cb10-28"><a href="#cb10-28" tabindex="-1"></a><span class="st">  // normally done once, in .onLoad() -- see above</span></span>
+<span id="cb10-29"><a href="#cb10-29" tabindex="-1"></a><span class="st">  _vignette_iniRcppTrustPtrs(ptrTable);</span></span>
+<span id="cb10-30"><a href="#cb10-30" tabindex="-1"></a></span>
+<span id="cb10-31"><a href="#cb10-31" tabindex="-1"></a><span class="st">  trust_options_t opts = trust_options_default(1.0, 5.0);</span></span>
+<span id="cb10-32"><a href="#cb10-32" tabindex="-1"></a><span class="st">  trust_result_t res;</span></span>
+<span id="cb10-33"><a href="#cb10-33" tabindex="-1"></a><span class="st">  trust_solve_c_ptr(parinit.size(), parinit.begin(), rosenbrock_c, nullptr, &amp;opts, &amp;res);</span></span>
+<span id="cb10-34"><a href="#cb10-34" tabindex="-1"></a></span>
+<span id="cb10-35"><a href="#cb10-35" tabindex="-1"></a><span class="st">  Rcpp::List out = Rcpp::List::create(</span></span>
+<span id="cb10-36"><a href="#cb10-36" tabindex="-1"></a><span class="st">    Rcpp::_[&quot;argument&quot;] = Rcpp::NumericVector(res.argument, res.argument + res.n),</span></span>
+<span id="cb10-37"><a href="#cb10-37" tabindex="-1"></a><span class="st">    Rcpp::_[&quot;value&quot;] = res.value,</span></span>
+<span id="cb10-38"><a href="#cb10-38" tabindex="-1"></a><span class="st">    Rcpp::_[&quot;converged&quot;] = res.converged != 0,</span></span>
+<span id="cb10-39"><a href="#cb10-39" tabindex="-1"></a><span class="st">    Rcpp::_[&quot;iterations&quot;] = res.iterations);</span></span>
+<span id="cb10-40"><a href="#cb10-40" tabindex="-1"></a><span class="st">  trust_result_free_ptr(&amp;res);</span></span>
+<span id="cb10-41"><a href="#cb10-41" tabindex="-1"></a><span class="st">  return out;</span></span>
+<span id="cb10-42"><a href="#cb10-42" tabindex="-1"></a><span class="st">}</span></span>
+<span id="cb10-43"><a href="#cb10-43" tabindex="-1"></a><span class="st">&#39;</span></span>
+<span id="cb10-44"><a href="#cb10-44" tabindex="-1"></a>Rcpp<span class="sc">::</span><span class="fu">sourceCpp</span>(<span class="at">code =</span> cpp_code)</span>
+<span id="cb10-45"><a href="#cb10-45" tabindex="-1"></a></span>
+<span id="cb10-46"><a href="#cb10-46" tabindex="-1"></a><span class="fu">fit_rosenbrock</span>(RcppTrust<span class="sc">:::</span><span class="fu">.RcppTrustPtr</span>(), <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>))</span>
+<span id="cb10-47"><a href="#cb10-47" tabindex="-1"></a><span class="co">#&gt; $argument</span></span>
+<span id="cb10-48"><a href="#cb10-48" tabindex="-1"></a><span class="co">#&gt; [1] 1 1</span></span>
+<span id="cb10-49"><a href="#cb10-49" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-50"><a href="#cb10-50" tabindex="-1"></a><span class="co">#&gt; $value</span></span>
+<span id="cb10-51"><a href="#cb10-51" tabindex="-1"></a><span class="co">#&gt; [1] 5.165437e-15</span></span>
+<span id="cb10-52"><a href="#cb10-52" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-53"><a href="#cb10-53" tabindex="-1"></a><span class="co">#&gt; $converged</span></span>
+<span id="cb10-54"><a href="#cb10-54" tabindex="-1"></a><span class="co">#&gt; [1] TRUE</span></span>
+<span id="cb10-55"><a href="#cb10-55" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-56"><a href="#cb10-56" tabindex="-1"></a><span class="co">#&gt; $iterations</span></span>
+<span id="cb10-57"><a href="#cb10-57" tabindex="-1"></a><span class="co">#&gt; [1] 21</span></span></code></pre></div>
+<p>Note that this compiled file never links against
+<code>RcppTrust</code>’s shared library at all –
+<code>LinkingTo</code>/<code>Rcpp::depends()</code> only adds its
+<code>inst/include</code> directory to the compiler’s include path.
+Every <code>trust_*</code> symbol used above except the two resolved
+pointers (<code>trust_solve_c_ptr</code>,
+<code>trust_result_free_ptr</code>) is a type or macro, not a function
+call, which is exactly the point: nothing here creates an ABI dependency
+on a specific build of RcppTrust, only on the stable, append-only
+pointer table it publishes.</p>
+</div>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
