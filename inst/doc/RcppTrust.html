@@ -351,6 +351,12 @@ algorithm – see Geyer’s original paper/vignette, or Nocedal and Wright
 covers what a user of either package actually needs to know: what
 carries over unchanged, what’s new, and how to call the new thread-safe
 C interface from your own package.</p>
+<p>The package also includes three more trust-region optimizers built
+the same way, each with an R function and a thread-safe C core:
+<code>steihaug()</code> (truncated-CG trust region, ported from the Rust
+crate basin), and <code>bobyqa()</code> and <code>newuoa()</code>
+(Powell’s derivative-free methods, ported from <code>minqa</code>). They
+are covered in <code>vignette(&quot;trust-region-methods&quot;)</code>.</p>
 <div id="similarities-what-carries-over-unchanged" class="section level2">
 <h2>Similarities: what carries over unchanged</h2>
 <p><code>RcppTrust::trust()</code> is a drop-in replacement for
@@ -510,11 +516,7 @@ in C++, and that saving grows with the number of parameters.</p>
 <span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>  <span class="at">RcppTrust =</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(objfun, <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">1</span>), <span class="dv">1</span>, <span class="dv">5</span>),</span>
 <span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">50</span></span>
 <span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>)</span>
-<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="fu">print</span>(mb_small)</span>
-<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; Unit: microseconds</span></span>
-<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt;       expr      min       lq      mean   median       uq      max neval cld</span></span>
-<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt;      trust 1131.952 1163.758 1371.1476 1218.235 1378.627 3109.315    50  a </span></span>
-<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="co">#&gt;  RcppTrust  472.320  510.526  591.6843  534.388  568.651 2497.764    50   b</span></span></code></pre></div>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="fu">print</span>(mb_small)</span></code></pre></div>
 <p>A larger problem – the restricted-domain log-barrier objective from
 <code>?trust::trust</code>’s second example, at <code>d = 30</code>
 parameters instead of 5 – makes the per-iteration bookkeeping cost
@@ -537,21 +539,14 @@ above:</p>
 <span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a>r2 <span class="ot">&lt;-</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>)</span>
 <span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co"># same solution, different number of steps to get there (see above)</span></span>
 <span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="fu">c</span>(<span class="at">trust_iterations =</span> r1<span class="sc">$</span>iterations, <span class="at">RcppTrust_iterations =</span> r2<span class="sc">$</span>iterations)</span>
-<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="co">#&gt;     trust_iterations RcppTrust_iterations </span></span>
-<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co">#&gt;                   28                   16</span></span>
-<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(r1<span class="sc">$</span>argument <span class="sc">-</span> r2<span class="sc">$</span>argument))</span>
-<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a><span class="co">#&gt; [1] 3.787193e-12</span></span>
-<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a></span>
-<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a>mb_large <span class="ot">&lt;-</span> <span class="fu">microbenchmark</span>(</span>
-<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a>  <span class="at">trust =</span> trust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
-<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a>  <span class="at">RcppTrust =</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
-<span id="cb3-25"><a href="#cb3-25" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">30</span></span>
-<span id="cb3-26"><a href="#cb3-26" tabindex="-1"></a>)</span>
-<span id="cb3-27"><a href="#cb3-27" tabindex="-1"></a><span class="fu">print</span>(mb_large)</span>
-<span id="cb3-28"><a href="#cb3-28" tabindex="-1"></a><span class="co">#&gt; Unit: microseconds</span></span>
-<span id="cb3-29"><a href="#cb3-29" tabindex="-1"></a><span class="co">#&gt;       expr      min       lq      mean    median       uq      max neval cld</span></span>
-<span id="cb3-30"><a href="#cb3-30" tabindex="-1"></a><span class="co">#&gt;      trust 3172.252 3283.852 3635.6086 3375.0595 3775.287 7036.877    30  a </span></span>
-<span id="cb3-31"><a href="#cb3-31" tabindex="-1"></a><span class="co">#&gt;  RcppTrust  572.882  596.083  654.6888  648.7145  698.041  786.037    30   b</span></span></code></pre></div>
+<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="fu">max</span>(<span class="fu">abs</span>(r1<span class="sc">$</span>argument <span class="sc">-</span> r2<span class="sc">$</span>argument))</span>
+<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a></span>
+<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a>mb_large <span class="ot">&lt;-</span> <span class="fu">microbenchmark</span>(</span>
+<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a>  <span class="at">trust =</span> trust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
+<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a>  <span class="at">RcppTrust =</span> RcppTrust<span class="sc">::</span><span class="fu">trust</span>(barrier_objfun, <span class="fu">rep</span>(<span class="dv">0</span>, d), <span class="dv">1</span>, <span class="dv">100</span>),</span>
+<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a>  <span class="at">times =</span> <span class="dv">30</span></span>
+<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a>)</span>
+<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a><span class="fu">print</span>(mb_large)</span></code></pre></div>
 <p>On this machine, <code>RcppTrust::trust()</code> comes out roughly 2x
 faster on the 2-parameter problem and roughly 4-5x faster on the
 30-parameter one, despite taking <em>more</em> per-iteration R/C++ round
@@ -663,8 +658,11 @@ once:</p>
 <span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  <span class="fu">.Call</span>(<span class="st">`</span><span class="at">_mypkg_iniRcppTrustPtrs</span><span class="st">`</span>, RcppTrust<span class="sc">:::</span><span class="fu">.RcppTrustPtr</span>(), <span class="at">PACKAGE =</span> <span class="st">&quot;mypkg&quot;</span>)</span>
 <span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>}</span></code></pre></div>
 <p>After that, <code>trust_solve_c_ptr</code> and
-<code>trust_result_free_ptr</code> are live function pointers with the
-same signatures as
+<code>trust_result_free_ptr</code> (and, for the other optimizers,
+<code>steihaug_solve_c_ptr</code>, <code>bobyqa_solve_c_ptr</code>,
+<code>newuoa_solve_c_ptr</code> and their <code>*_free_ptr</code>
+partners; see <code>vignette(&quot;trust-region-methods&quot;)</code>) are live
+function pointers with the same signatures as
 <code>trust_solve_c()</code>/<code>trust_result_free()</code>, usable
 anywhere in your package’s C++ – including inside an OpenMP loop fitting
 many subjects’ problems in parallel:</p>
