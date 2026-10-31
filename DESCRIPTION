@@ -1,7 +1,7 @@
 Package: RcppTrust
 Type: Package
 Title: Thread-Safe C++ Trust Region Optimizers
-Version: 0.2.0
+Version: 0.2.1
 Authors@R: c(
     person(given = c("Charles", "J."), family = "Geyer", role = c("aut", "cph"),
         email = "geyer@umn.edu", comment = c(ORCID = "0000-0003-1471-1703")),
@@ -51,7 +51,7 @@ SystemRequirements: C++17
 VignetteBuilder: knitr
 Config/roxygen2/version: 8.1.0
 NeedsCompilation: yes
-Packaged: 2026-10-23 16:00:13 UTC; matt-fidler
+Packaged: 2026-10-31 01:31:00 UTC; matt-fidler
 Author: Charles J. Geyer [aut, cph] (ORCID:
     <https://orcid.org/0000-0003-1471-1703>),
   Matthew Fidler [aut, cre] (ORCID:
@@ -65,4 +65,4 @@ Author: Charles J. Geyer [aut, cph] (ORCID:
   Johan Larsson [ctb, cph] (basin trust-region / Steihaug implementation)
 Maintainer: Matthew Fidler <matthew.fidler@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-10-27 09:00:08 UTC
+Date/Publication: 2026-10-31 08:30:02 UTC
