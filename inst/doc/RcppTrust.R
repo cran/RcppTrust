@@ -20,41 +20,41 @@ out <- trust(objfun, c(3, 1), 1, 5)
 out[c("value", "argument", "converged", "iterations")]
 
 ## ----eval = requireNamespace("trust", quietly = TRUE) && requireNamespace("microbenchmark", quietly = TRUE)----
-library(microbenchmark)
-
-# same Rosenbrock objfun as above: 2 parameters, ~20 iterations
-mb_small <- microbenchmark(
-  trust = trust::trust(objfun, c(3, 1), 1, 5),
-  RcppTrust = RcppTrust::trust(objfun, c(3, 1), 1, 5),
-  times = 50
-)
-print(mb_small)
+# library(microbenchmark)
+# 
+# # same Rosenbrock objfun as above: 2 parameters, ~20 iterations
+# mb_small <- microbenchmark(
+#   trust = trust::trust(objfun, c(3, 1), 1, 5),
+#   RcppTrust = RcppTrust::trust(objfun, c(3, 1), 1, 5),
+#   times = 50
+# )
+# print(mb_small)
 
 ## ----eval = requireNamespace("trust", quietly = TRUE) && requireNamespace("microbenchmark", quietly = TRUE)----
-d <- 30
-mu <- seq_len(d)
-barrier_objfun <- function(x) {
-  normxsq <- sum(x^2)
-  omnormxsq <- 1 - normxsq
-  if (normxsq >= 1) return(list(value = Inf))
-  f <- sum(x * mu) - log(omnormxsq)
-  g <- mu + 2 * x / omnormxsq
-  B <- 4 * outer(x, x) / omnormxsq^2 + 2 * diag(d) / omnormxsq
-  list(value = f, gradient = g, hessian = B)
-}
-
-r1 <- trust::trust(barrier_objfun, rep(0, d), 1, 100)
-r2 <- RcppTrust::trust(barrier_objfun, rep(0, d), 1, 100)
-# same solution, different number of steps to get there (see above)
-c(trust_iterations = r1$iterations, RcppTrust_iterations = r2$iterations)
-max(abs(r1$argument - r2$argument))
-
-mb_large <- microbenchmark(
-  trust = trust::trust(barrier_objfun, rep(0, d), 1, 100),
-  RcppTrust = RcppTrust::trust(barrier_objfun, rep(0, d), 1, 100),
-  times = 30
-)
-print(mb_large)
+# d <- 30
+# mu <- seq_len(d)
+# barrier_objfun <- function(x) {
+#   normxsq <- sum(x^2)
+#   omnormxsq <- 1 - normxsq
+#   if (normxsq >= 1) return(list(value = Inf))
+#   f <- sum(x * mu) - log(omnormxsq)
+#   g <- mu + 2 * x / omnormxsq
+#   B <- 4 * outer(x, x) / omnormxsq^2 + 2 * diag(d) / omnormxsq
+#   list(value = f, gradient = g, hessian = B)
+# }
+# 
+# r1 <- trust::trust(barrier_objfun, rep(0, d), 1, 100)
+# r2 <- RcppTrust::trust(barrier_objfun, rep(0, d), 1, 100)
+# # same solution, different number of steps to get there (see above)
+# c(trust_iterations = r1$iterations, RcppTrust_iterations = r2$iterations)
+# max(abs(r1$argument - r2$argument))
+# 
+# mb_large <- microbenchmark(
+#   trust = trust::trust(barrier_objfun, rep(0, d), 1, 100),
+#   RcppTrust = RcppTrust::trust(barrier_objfun, rep(0, d), 1, 100),
+#   times = 30
+# )
+# print(mb_large)
 
 ## -----------------------------------------------------------------------------
 cpp_code <- '

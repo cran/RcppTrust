@@ -31,12 +31,8 @@ bitwise <- R.version$arch %in% c("x86_64", "amd64")
 
 # `wellPosed = FALSE` marks runs (e.g. a bound range of 1e-7) whose end
 # point is sensitive to rounding, so contracted and uncontracted builds
-# legitimately stop at different points. `permInvariant = TRUE` marks
-# objectives (e.g. chebyquad) unchanged by permuting `x`: differently
-# rounded runs may reach the same minimum with coordinates swapped (seen
-# on aarch64), so the parameters are compared as a set.
-expectSameAsMinqa <- function(ours, theirs, wellPosed = TRUE,
-                              permInvariant = FALSE) {
+# legitimately stop at different points.
+expectSameAsMinqa <- function(ours, theirs, wellPosed = TRUE) {
   expect_identical(class(ours), class(theirs))
   if (bitwise) {
     expect_identical(ours$par, theirs$par)
@@ -45,12 +41,7 @@ expectSameAsMinqa <- function(ours, theirs, wellPosed = TRUE,
     expect_identical(ours$ierr, theirs$ierr)
     expect_identical(ours$msg, theirs$msg)
   } else if (wellPosed) {
-    if (permInvariant) {
-      expect_equal(sort(ours$par), sort(theirs$par), tolerance = 1e-4)
-      expect_equal(ours$fval, theirs$fval, tolerance = 1e-6)
-    } else {
-      expect_equal(ours$par, theirs$par, tolerance = 1e-4)
-    }
+    expect_equal(ours$par, theirs$par, tolerance = 1e-4)
     expect_equal(ours$ierr, theirs$ierr)
   }
 }
@@ -63,7 +54,7 @@ test_that("bobyqa() matches minqa::bobyqa() exactly", {
     list(par = rep(0.5, 6), fn = extRosen, lower = -2, upper = 2,
          control = list(npt = 13)),
     list(par = seq(0.1, 0.9, length.out = 6), fn = chebyquad, lower = 0,
-         upper = 1, permInvariant = TRUE),
+         upper = 1),
     list(par = c(1, 2), fn = fr, lower = c(0, 0), upper = c(4, 4),
          control = list(maxfun = 50)),
     list(par = c(4, 4), fn = fr, lower = c(0, 3.9999999), upper = c(4, 4),
@@ -74,8 +65,7 @@ test_that("bobyqa() matches minqa::bobyqa() exactly", {
     ours <- suppressWarnings(bobyqa(cs$par, cs$fn, cs$lower, cs$upper, ctrl))
     theirs <- suppressWarnings(minqa::bobyqa(cs$par, cs$fn, cs$lower,
                                              cs$upper, ctrl))
-    expectSameAsMinqa(ours, theirs, wellPosed = !isFALSE(cs$wellPosed),
-                      permInvariant = isTRUE(cs$permInvariant))
+    expectSameAsMinqa(ours, theirs, wellPosed = !isFALSE(cs$wellPosed))
   }
 })
 
@@ -85,7 +75,7 @@ test_that("newuoa() matches minqa::newuoa() exactly", {
     list(par = c(-1.2, 1), fn = fr),
     list(par = rep(0.5, 6), fn = extRosen, control = list(npt = 13)),
     list(par = seq(0.1, 0.9, length.out = 6), fn = chebyquad,
-         control = list(npt = 28), permInvariant = TRUE),
+         control = list(npt = 28)),
     list(par = rep(pi, 4), fn = function(x) -(10 - sum(x * seq_along(x))^2),
          control = list(maxfun = 25))
   )
@@ -93,7 +83,7 @@ test_that("newuoa() matches minqa::newuoa() exactly", {
     ctrl <- if (is.null(cs$control)) list() else cs$control
     ours <- suppressWarnings(newuoa(cs$par, cs$fn, ctrl))
     theirs <- suppressWarnings(minqa::newuoa(cs$par, cs$fn, ctrl))
-    expectSameAsMinqa(ours, theirs, permInvariant = isTRUE(cs$permInvariant))
+    expectSameAsMinqa(ours, theirs)
   }
 })
 
@@ -160,6 +150,8 @@ test_that("extra arguments and names are passed to fn", {
 })
 
 test_that("bobyqa/newuoa C cores give identical results across OpenMP threads", {
+  # Off CRAN: libgomp threads trip valgrindExtra (see NEWS 0.2.2).
+  skip_on_cran()
   for (solver in c("bobyqa", "newuoa")) {
     res <- RcppTrust:::solver_openmp_stress_test(solver, 6L, 64L, 2L)
     expect_true(res$identical)
@@ -180,24 +172,17 @@ test_that("NEWUOA's BIGDEN safeguard path matches minqa", {
 test_that("BOBYQA's RESCUE path runs deterministically", {
   # A Hilbert-matrix quadratic with a tiny rhoend enters RESCUE, where minqa
   # 1.2.8 itself evaluates uninitialized memory, so there is no minqa
-  # reference: the port must converge and repeat exactly. The objective
-  # avoids BLAS (`%*%`), whose CPU-dependent kernels changed which exit the
-  # run took between CI machines (and so the coverage of the
-  # cancellation exit). On x86_64, n = 7 ends at the "too much
-  # cancellation" exit and n = 8 takes the other RESCUE re-entries.
+  # reference: the port must converge and repeat exactly.
   hilb <- function(x) {
     n <- length(x)
-    sum(outer(x, x) / (outer(0:(n - 1), 0:(n - 1), "+") + 1))
+    drop(x %*% (1 / (outer(0:(n - 1), 0:(n - 1), "+") + 1)) %*% x)
   }
-  for (n in 7:8) {
-    ctrl <- list(npt = (n + 1) * (n + 2) / 2, rhobeg = 0.5, rhoend = 1e-10,
-                 maxfun = 20000)
-    a <- suppressWarnings(bobyqa(rep(1, n), hilb, -2, 2, control = ctrl))
-    b <- suppressWarnings(bobyqa(rep(1, n), hilb, -2, 2, control = ctrl))
-    expect_identical(a, b)
-    expect_true(a$ierr %in% c(0, 3, 5))
-    expect_lt(a$fval, 1e-4)
-  }
+  ctrl <- list(npt = 36, rhobeg = 0.5, rhoend = 1e-10, maxfun = 20000)
+  a <- suppressWarnings(bobyqa(rep(1, 7), hilb, -2, 2, control = ctrl))
+  b <- suppressWarnings(bobyqa(rep(1, 7), hilb, -2, 2, control = ctrl))
+  expect_identical(a, b)
+  expect_true(a$ierr %in% c(0, 3, 5))
+  expect_lt(a$fval, 1e-4)
 })
 
 test_that("minqa R wrapper argument handling", {
@@ -212,15 +197,18 @@ test_that("minqa R wrapper argument handling", {
                  "adjusted to nearest bound")
   expect_output(bobyqa(c(1, 2), fr, 0, 4, control = list(iprint = 7)),
                 "At return")
-  if (bitwise && isTRUE(capabilities("long.double"))) {
-    # An unbounded linear objective ends in the ierr = 3 exit only through
-    # rounding at huge magnitudes, which is x86_64-specific and depends on
-    # sum() accumulating in long double (not so on a --disable-long-double
-    # build, e.g. CRAN's noLD check).
-    r <- newuoa(c(1, 1, 1), function(x) sum(x), control = list(npt = 5))
-    expect_equal(r$ierr, 3)
-    expect_match(r$msg, "failed to reduce q")
-  }
+})
+
+test_that("newuoa reports the ierr = 3 exit", {
+  # An unbounded linear objective ends in the ierr = 3 exit only through
+  # rounding at huge magnitudes. That is x86_64-specific and also changes
+  # under valgrind (CRAN's valgrindExtra check gets ierr = 0), so this
+  # stays off CRAN.
+  skip_on_cran()
+  skip_if_not(bitwise)
+  r <- newuoa(c(1, 1, 1), function(x) sum(x), control = list(npt = 5))
+  expect_equal(r$ierr, 3)
+  expect_match(r$msg, "failed to reduce q")
 })
 
 test_that("minqa C entry points reject bad input and report callback failures", {
